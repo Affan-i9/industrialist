@@ -1,5 +1,27 @@
 let recipes = JSON.parse(localStorage.getItem('factoryRecipes')) || [];
 
+let navigationHistory = [];
+const MAX_HISTORY = 50;
+
+function pushNavigationState(state) {
+    navigationHistory.push(state);
+    if (navigationHistory.length > MAX_HISTORY) {
+        navigationHistory.shift();
+    }
+}
+
+function popNavigationState() {
+    return navigationHistory.pop();
+}
+
+function getCurrentNavigationState() {
+    return navigationHistory[navigationHistory.length - 1];
+}
+
+function clearNavigationHistory() {
+    navigationHistory = [];
+}
+
 window.onload = () => {
     displayRecipes();
 };
@@ -531,6 +553,9 @@ function calculateAll(rerollColors = false) {
     );
 
     container.appendChild(section);
+
+    // Setup navigation for recycled links and back arrows in text view
+    setupTextViewNavigation(container, data);
 
     // ---- GRAPHIC DAG ----
     // Build once per simulation run (cheap relative to layout) and
@@ -1357,6 +1382,7 @@ function renderNode(
 
             const recycledColor = getSharedItemColor(itemName);
             const anchorId = `node-recipe-${source.recipeId}`;
+            const backAnchorId = `back-${source.recipeId}-${itemName.replace(/[^a-zA-Z0-9]/g, '_')}`;
 
             const rateStr = isAdvanced
                 ? ` (${recycledAmount.toFixed(3)} ${itemName}/s)`
@@ -1368,18 +1394,35 @@ function renderNode(
                     white-space: nowrap;
                     margin-bottom: 8px;
                     font-size: 16px;
+                    position: relative;
                 ">
                     <span style="color: #666;">
                         ${prefix}${connector}
                     </span>
 
-                    <a href="#${anchorId}" style="color:${recycledColor}; font-weight:bold; text-decoration:none;" title="Jump to ${source.machineName}, which produces this as a byproduct">
+                    <a href="#${anchorId}" class="recycled-link" data-from-item="${itemName}" data-to-recipe="${source.recipeId}" data-back-anchor="${backAnchorId}" style="color:${recycledColor}; font-weight:bold; text-decoration:none;" title="Jump to ${source.machineName}, which produces this as a byproduct">
                         ♻ recycled from ${source.machineName.toUpperCase()}
                     </a>
 
                     <span style="color:${recycledColor};">
                         ${itemName}${rateStr}
                     </span>
+
+                    <button class="back-arrow" data-back-target="${backAnchorId}" data-from-recipe="${source.recipeId}" data-from-item="${itemName}" title="Back to ${itemName}" style="
+                        margin-left: 8px;
+                        padding: 2px 6px;
+                        font-size: 12px;
+                        background: ${recycledColor};
+                        color: white;
+                        border: none;
+                        border-radius: 3px;
+                        cursor: pointer;
+                        opacity: 0.7;
+                        transition: opacity 0.2s;
+                        vertical-align: middle;
+                    " onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.7'">
+                        ↶
+                    </button>
                 </div>
             `;
         }
@@ -1389,6 +1432,7 @@ function renderNode(
 
             const recycledColor = getSharedItemColor(itemName);
             const anchorId = `node-recipe-${source.recipeId}`;
+            const backAnchorId = `back-${source.recipeId}-${itemName.replace(/[^a-zA-Z0-9]/g, '_')}`;
 
             const rateStr = isAdvanced
                 ? ` (${recycledAmount.toFixed(3)}/s recycled, ${trulyRawAmount.toFixed(3)}/s raw)`
@@ -1400,6 +1444,7 @@ function renderNode(
                     white-space: nowrap;
                     margin-bottom: 8px;
                     font-size: 16px;
+                    position: relative;
                 ">
                     <span style="color: #666;">
                         ${prefix}${connector}
@@ -1411,9 +1456,25 @@ function renderNode(
                         ${itemName}
                     </span>
 
-                    <a href="#${anchorId}" style="color:${recycledColor}; font-size:0.85em; text-decoration:none;" title="Jump to ${source.machineName}, which produces some of this as a byproduct">
+                    <a href="#${anchorId}" class="recycled-link" data-from-item="${itemName}" data-to-recipe="${source.recipeId}" data-back-anchor="${backAnchorId}" style="color:${recycledColor}; font-size:0.85em; text-decoration:none;" title="Jump to ${source.machineName}, which produces some of this as a byproduct">
                         (♻ partly recycled from ${source.machineName.toUpperCase()}${rateStr})
                     </a>
+
+                    <button class="back-arrow" data-back-target="${backAnchorId}" data-from-recipe="${source.recipeId}" data-from-item="${itemName}" title="Back to ${itemName}" style="
+                        margin-left: 8px;
+                        padding: 2px 6px;
+                        font-size: 12px;
+                        background: ${recycledColor};
+                        color: white;
+                        border: none;
+                        border-radius: 3px;
+                        cursor: pointer;
+                        opacity: 0.7;
+                        transition: opacity 0.2s;
+                        vertical-align: middle;
+                    " onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.7'">
+                        ↶
+                    </button>
                 </div>
             `;
         }
@@ -1681,6 +1742,17 @@ function renderNode(
         });
         const recycledSourceColor = recycledSourceItem ? '#698114' : null;
 
+        // Build back anchors for each recycled output this machine produces
+        const backAnchors = [];
+        for (const out of Object.keys(node.allOutputs)) {
+            const source = byproductSource[out];
+            if (source && source.recipeId === node.recipeId) {
+                const backAnchorId = `back-${node.recipeId}-${out.replace(/[^a-zA-Z0-9]/g, '_')}`;
+                backAnchors.push(`<a id="${backAnchorId}"></a>`);
+            }
+        }
+        const backAnchorsHtml = backAnchors.join('');
+
         // Badge shown only on the item's FIRST (full) expansion when
         // it's shared by 2+ different parents elsewhere in the tree —
         // same color as its matching "⤴ shared above" references,
@@ -1701,6 +1773,7 @@ function renderNode(
             : "";
 
         html += `
+            ${backAnchorsHtml}
             <div id="node-recipe-${node.recipeId}" style="
                 font-family: monospace;
                 white-space: nowrap;
@@ -1887,6 +1960,16 @@ function buildGraphData(
                 sourceMachine: source.machineName,
                 refRecipeId: source.recipeId
             });
+
+            // Add edge FROM source machine TO this recycled node (byproduct production flow)
+            // Arrow points FROM machine (source) TO recycled node (byproduct output)
+            const machineId = nodeIdForRecipe.get(source.recipeId);
+            if (machineId) {
+                edges.push({
+                    from: machineId, to: id, itemName,
+                    rate: recycledAmount, isRecycleEdge: true
+                });
+            }
         } else if (source && recycledAmount > EPS) {
             nodes.push({
                 id, kind: 'raw', label: itemName, itemName,
@@ -2015,12 +2098,18 @@ function buildGraphDataRoot(data, target) {
 
 
 // =========================================================
-// GRAPHIC DAG — DAGRE LAYOUT + SVG RENDER
+// GRAPHIC DAG — COMPACT PROFESSIONAL LAYOUT + SVG RENDER
 // =========================================================
 
-const NODE_W = 220;
-const NODE_H_MACHINE = 88;
-const NODE_H_LEAF = 46;
+const NODE_W = 240;
+const NODE_H_MACHINE = 96;
+const NODE_H_LEAF = 52;
+const RANK_SEP = 50;       // Horizontal spacing between ranks - MINIMAL for 1 edge lane
+const NODE_SEP = 12;       // Vertical spacing between nodes in same rank - tight cluster
+const EDGE_LANE_GAP = 8;   // Gap between parallel edges in same corridor - minimal 6-8px
+const BACK_ARROW_LAYER_GAP = 30; // Back arrow layer gap - compact but separate
+const MARGIN_X = 20;       // Left/right margins
+const MARGIN_Y = 20;       // Top/bottom margins
 
 function hexToRgbaShared(hex, alpha) {
     if (!hex || hex[0] !== '#') return `rgba(255,255,255,${alpha})`;
@@ -2032,17 +2121,152 @@ function hexToRgbaShared(hex, alpha) {
 
 function svgEsc(str) {
     return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/&/g, '&')
+        .replace(/</g, '<')
+        .replace(/>/g, '>')
+        .replace(/"/g, '"');
 }
 
-// Truncate a label to fit the node width instead of overflowing/wrapping —
-// full text is always available via <title> tooltip.
 function fitLabel(str, maxChars) {
     const s = String(str);
     return s.length > maxChars ? s.slice(0, maxChars - 1) + '…' : s;
+}
+
+// Compute topological depth for each node (0 = inputs/raw, max = outputs)
+function computeNodeDepths(graphData) {
+    const depths = new Map();
+    const adj = new Map(); // nodeId -> [targetIds]
+    const revAdj = new Map(); // nodeId -> [sourceIds]
+    
+    graphData.nodes.forEach(n => {
+        adj.set(n.id, []);
+        revAdj.set(n.id, []);
+    });
+    
+    graphData.edges.forEach(e => {
+        adj.get(e.from)?.push(e.to);
+        revAdj.get(e.to)?.push(e.from);
+    });
+    
+    // Find roots (nodes with no incoming edges = raw inputs)
+    const roots = graphData.nodes.filter(n => revAdj.get(n.id).length === 0);
+    
+    // BFS from roots to assign depths
+    const queue = [...roots.map(n => ({id: n.id, depth: 0}))];
+    const visited = new Set();
+    
+    while (queue.length > 0) {
+        const {id, depth} = queue.shift();
+        if (visited.has(id)) continue;
+        visited.add(id);
+        depths.set(id, depth);
+        
+        adj.get(id)?.forEach(targetId => {
+            if (!visited.has(targetId)) {
+                queue.push({id: targetId, depth: depth + 1});
+            }
+        });
+    }
+    
+    // For any unvisited (cycles), assign max depth + 1
+    const maxDepth = Math.max(...depths.values(), 0);
+    graphData.nodes.forEach(n => {
+        if (!depths.has(n.id)) depths.set(n.id, maxDepth + 1);
+    });
+    
+    return depths;
+}
+
+// Generate orthogonal path with distributed connection points + corridor lane offsets + special case offsets
+function generateEdgePath(sourceNode, targetNode, connIndex, totalConns, edgeId, hCorridorLaneMap, vCorridorLaneMap, longSpanEdges, specialOffsets) {
+    const sW = sourceNode.width;
+    const sH = sourceNode.height;
+    const tW = targetNode.width;
+    const tH = targetNode.height;
+    const sX = sourceNode.x;
+    const sY = sourceNode.y;
+    const tX = targetNode.x;
+    const tY = targetNode.y;
+
+    const isLeftToRight = sX < tX;
+    
+    // Get lane offsets from corridor maps
+    const hLaneInfo = hCorridorLaneMap?.get(edgeId) || { laneIndex: 0, totalLanes: 1 };
+    const vLaneInfo = vCorridorLaneMap?.get(edgeId) || { laneIndex: 0, totalLanes: 1 };
+    const isLongSpan = longSpanEdges?.has(edgeId) || false;
+    
+    const hLaneOffset = (hLaneInfo.laneIndex - (hLaneInfo.totalLanes - 1) / 2) * EDGE_LANE_GAP;
+    const vLaneOffset = (vLaneInfo.laneIndex - (vLaneInfo.totalLanes - 1) / 2) * EDGE_LANE_GAP;
+    
+    // Extra offset for long spans to give them dedicated space
+    const longSpanOffset = isLongSpan ? ((hLaneInfo.laneIndex - (hLaneInfo.totalLanes - 1) / 2) * 20) : 0;
+
+    // Special case offsets for known overlaps
+    const special = specialOffsets?.get(edgeId) || { hOffset: 0, vOffset: 0 };
+
+    let sConnX, sConnY, tConnX, tConnY;
+    const midX = (sX + sW/2 + tX - tW/2) / 2;
+    
+    if (isLeftToRight) {
+        const sFace = sH;
+        const tFace = tH;
+        const sOffset = ((connIndex + 0.5) / totalConns - 0.5) * Math.min(sFace, tFace) * 0.8;
+        const tOffset = ((connIndex + 0.5) / totalConns - 0.5) * Math.min(sFace, tFace) * 0.8;
+        
+        sConnX = sX + sW / 2;
+        sConnY = sY + sOffset + hLaneOffset + longSpanOffset + special.vOffset;
+        tConnX = tX - tW / 2;
+        tConnY = tY + tOffset + hLaneOffset + longSpanOffset + special.vOffset;
+    } else {
+        const laneOffset = (connIndex - (totalConns - 1) / 2) * EDGE_LANE_GAP;
+        sConnX = sX + sW / 2;
+        sConnY = sY + laneOffset + vLaneOffset + special.vOffset;
+        tConnX = tX - tW / 2;
+        tConnY = tY + laneOffset + vLaneOffset + special.vOffset;
+    }
+    
+    // MidX also gets vertical lane offset for vertical corridor separation + special horizontal offset
+    const adjustedMidX = midX + vLaneOffset + special.hOffset;
+    
+    return [
+        `M${sConnX.toFixed(1)},${sConnY.toFixed(1)}`,
+        `L${adjustedMidX.toFixed(1)},${sConnY.toFixed(1)}`,
+        `L${adjustedMidX.toFixed(1)},${tConnY.toFixed(1)}`,
+        `L${tConnX.toFixed(1)},${tConnY.toFixed(1)}`
+    ].join(' ');
+}
+
+// Generate back arrow path in dedicated top layer
+function generateBackArrowPath(fromNode, toNode, g, laneIndex, totalLanes, topLayerY) {
+    const fromGNode = g.node(fromNode);
+    const toGNode = g.node(toNode);
+    if (!fromGNode || !toGNode) return null;
+
+    const fromX = fromGNode.x;
+    const fromY = fromGNode.y;
+    const fromW = fromGNode.width;
+    const fromH = fromGNode.height;
+    const toX = toGNode.x;
+    const toY = toGNode.y;
+    const toW = toGNode.width;
+    const toH = toGNode.height;
+
+    const laneOffset = (laneIndex - (totalLanes - 1) / 2) * 10;
+    const layerY = topLayerY + laneOffset;
+    
+    const startX = fromX + fromW / 2;
+    const startY = fromY - fromH / 2 - 10;
+    const endX = toX - toW / 2;
+    const endY = toY - toH / 2 - 10;
+    const midX = (startX + endX) / 2;
+
+    return [
+        `M${startX.toFixed(1)},${startY.toFixed(1)}`,
+        `L${startX.toFixed(1)},${layerY.toFixed(1)}`,
+        `L${midX.toFixed(1)},${layerY.toFixed(1)}`,
+        `L${endX.toFixed(1)},${layerY.toFixed(1)}`,
+        `L${endX.toFixed(1)},${endY.toFixed(1)}`
+    ].join(' ');
 }
 
 function renderGraphDAG(container, graphData, isAdvanced) {
@@ -2062,17 +2286,54 @@ function renderGraphDAG(container, graphData, isAdvanced) {
         return;
     }
 
-    // multigraph: true — two distinct items can each create an edge
-    // between the SAME pair of nodes (e.g. a co-product recipe feeding
-    // two different inputs of the same downstream machine), which
-    // requires named parallel edges. Without this, setEdge() throws.
-    const g = new dagre.graphlib.Graph({ multigraph: true });
-    g.setGraph({ rankdir: 'LR', nodesep: 26, ranksep: 70, marginx: 20, marginy: 20 });
+    // 1. COMPUTE TOPOLOGICAL DEPTHS for proper rank assignment
+    const nodeDepths = computeNodeDepths(graphData);
+    const maxDepth = Math.max(...nodeDepths.values());
+
+    // 2. GROUP NODES BY DEPTH (rank)
+    const nodesByRank = new Map();
+    graphData.nodes.forEach(node => {
+        const depth = nodeDepths.get(node.id) || 0;
+        if (!nodesByRank.has(depth)) nodesByRank.set(depth, []);
+        nodesByRank.get(depth).push(node);
+    });
+
+    // 3. SORT NODES WITHIN EACH RANK by kind (machines first) then shared color
+    nodesByRank.forEach(nodes => {
+        nodes.sort((a, b) => {
+            // Machines before leaves
+            if (a.kind === 'machine' && b.kind !== 'machine') return -1;
+            if (b.kind === 'machine' && a.kind !== 'machine') return 1;
+            // Then by shared color for visual grouping
+            const ca = a.sharedColor || '';
+            const cb = b.sharedColor || '';
+            return ca.localeCompare(cb);
+        });
+    });
+
+    // 4. BUILD DAGRE GRAPH with fixed ranks
+    const g = new dagre.graphlib.Graph({ multigraph: true, compound: true });
+    g.setGraph({ 
+        rankdir: 'LR', 
+        nodesep: NODE_SEP, 
+        ranksep: RANK_SEP, 
+        marginx: MARGIN_X, 
+        marginy: MARGIN_Y,
+        ranker: 'longest-path', // Ensures proper left-to-right layering
+        align: 'UL' // Align nodes to upper-left for compactness
+    });
     g.setDefaultEdgeLabel(() => ({}));
 
+    // Assign nodes with fixed ranks based on topological depth
     graphData.nodes.forEach(node => {
         const h = node.kind === 'machine' ? NODE_H_MACHINE : NODE_H_LEAF;
-        g.setNode(node.id, { width: NODE_W, height: h, node });
+        const rank = nodeDepths.get(node.id) || 0;
+        g.setNode(node.id, { 
+            width: NODE_W, 
+            height: h, 
+            node,
+            rank: rank  // Force rank assignment
+        });
     });
 
     graphData.edges.forEach((edge, i) => {
@@ -2085,45 +2346,371 @@ function renderGraphDAG(container, graphData, isAdvanced) {
     const totalW = graphInfo.width || 800;
     const totalH = graphInfo.height || 400;
 
+    // 5. CALCULATE TOP LAYER for back arrows (well above all nodes)
+    let topMostY = Infinity;
+    g.nodes().forEach(nId => {
+        const n = g.node(nId);
+        if (n && n.y - n.height / 2 < topMostY) {
+            topMostY = n.y - n.height / 2;
+        }
+    });
+    const backArrowLayerY = topMostY - BACK_ARROW_LAYER_GAP;
+
+    // 6. BUILD CONNECTION POINT ASSIGNMENTS (per node pair for distributed arrows)
+    // Track connections per target node to distribute arrow entry points
+    const targetConnCounts = new Map(); // targetId -> count
+    const sourceConnCounts = new Map(); // sourceId -> count
+    
+    // First pass: count connections per node
+    g.edges().forEach(e => {
+        const sourceNode = g.node(e.v);
+        const targetNode = g.node(e.w);
+        if (!sourceNode || !targetNode) return;
+        targetConnCounts.set(e.w, (targetConnCounts.get(e.w) || 0) + 1);
+        sourceConnCounts.set(e.v, (sourceConnCounts.get(e.v) || 0) + 1);
+    });
+
+    // Second pass: assign connection index per edge (per-target distribution)
+    const edgeConnMap = new Map(); // edgeId -> { connIndex, totalConns, color }
+    const targetConnIndex = new Map(); // targetId -> current index
+    
+    g.edges().forEach(e => {
+        const edgeData = g.edge(e).edge;
+        const sourceNode = g.node(e.v);
+        const targetNode = g.node(e.w);
+        if (!sourceNode || !targetNode) return;
+        
+        const color = edgeData.isSharedEdge ? edgeData.sharedColor : '#e6d9b0';
+        const tIdx = targetConnIndex.get(e.w) || 0;
+        const totalConns = targetConnCounts.get(e.w) || 1;
+        targetConnIndex.set(e.w, tIdx + 1);
+        
+        edgeConnMap.set(e, { connIndex: tIdx, totalConns, color });
+    });
+
+    // 6b. HORIZONTAL CORRIDOR LANES (for mid-segment separation)
+    // Group edges by (sourceRank, targetRank) corridor
+    const hCorridors = new Map(); // corridorKey -> { edges: [], colorGroups: Map }
+    g.edges().forEach(e => {
+        const edgeData = g.edge(e).edge;
+        const sourceRank = nodeDepths.get(e.v) || 0;
+        const targetRank = nodeDepths.get(e.w) || 0;
+        if (sourceRank === targetRank) return; // same rank edges handled separately
+        
+        const corridorKey = `${sourceRank}-${targetRank}`;
+        let corridor = hCorridors.get(corridorKey);
+        if (!corridor) {
+            corridor = { edges: [], colorGroups: new Map() };
+            hCorridors.set(corridorKey, corridor);
+        }
+        const colorKey = edgeData.isSharedEdge ? edgeData.sharedColor : '#e6d9b0';
+        if (!corridor.colorGroups.has(colorKey)) {
+            corridor.colorGroups.set(colorKey, []);
+        }
+        corridor.colorGroups.get(colorKey).push({ edgeId: e, edgeData });
+    });
+
+    const hCorridorLaneMap = new Map(); // edgeId -> { laneIndex, totalLanes }
+    hCorridors.forEach((corridor, corridorKey) => {
+        let laneIndex = 0;
+        corridor.colorGroups.forEach((edges, color) => {
+            edges.forEach(({ edgeId }) => {
+                hCorridorLaneMap.set(edgeId, { laneIndex, totalLanes: 0 });
+                laneIndex++;
+            });
+        });
+        // Fill totalLanes
+        hCorridorLaneMap.forEach((info, id) => {
+            if (!info.corridorKey && hCorridors.has(corridorKey)) {
+                // Check if this edge belongs to this corridor
+                const edgeData = g.edge(id)?.edge;
+                if (edgeData) {
+                    const sr = nodeDepths.get(g.edge(id).v) || 0;
+                    const tr = nodeDepths.get(g.edge(id).w) || 0;
+                    if (`${sr}-${tr}` === corridorKey) {
+                        info.totalLanes = laneIndex;
+                    }
+                }
+            }
+        });
+        // Fix: set totalLanes for all edges in this corridor
+        corridor.colorGroups.forEach((edges) => {
+            edges.forEach(({ edgeId }) => {
+                const info = hCorridorLaneMap.get(edgeId);
+                if (info) info.totalLanes = laneIndex;
+            });
+        });
+    });
+
+    // 6c. VERTICAL CORRIDOR LANES (for long vertical segments in same X zone)
+    // Group edges by their vertical corridor (X range they pass through)
+    const vCorridors = new Map(); // corridorKey -> { edges: [], colorGroups: Map }
+    g.edges().forEach(e => {
+        const edgeData = g.edge(e).edge;
+        const sourceNode = g.node(e.v);
+        const targetNode = g.node(e.w);
+        if (!sourceNode || !targetNode) return;
+        
+        // Determine X corridor based on source/target X positions
+        const sCenterX = sourceNode.x;
+        const tCenterX = targetNode.x;
+        const minX = Math.min(sCenterX, tCenterX);
+        const maxX = Math.max(sCenterX, tCenterX);
+        const corridorCenterX = (minX + maxX) / 2;
+        
+        // Quantize to corridor bands (every ~150px)
+        const corridorBand = Math.round(corridorCenterX / 150) * 150;
+        const corridorKey = `V-${corridorBand}`;
+        
+        let corridor = vCorridors.get(corridorKey);
+        if (!corridor) {
+            corridor = { edges: [], colorGroups: new Map(), centerX: corridorBand };
+            vCorridors.set(corridorKey, corridor);
+        }
+        const colorKey = edgeData.isSharedEdge ? edgeData.sharedColor : '#e6d9b0';
+        if (!corridor.colorGroups.has(colorKey)) {
+            corridor.colorGroups.set(colorKey, []);
+        }
+        corridor.colorGroups.get(colorKey).push({ edgeId: e, edgeData });
+    });
+
+    const vCorridorLaneMap = new Map(); // edgeId -> { laneIndex, totalLanes }
+    vCorridors.forEach((corridor, corridorKey) => {
+        let laneIndex = 0;
+        corridor.colorGroups.forEach((edges, color) => {
+            edges.forEach(({ edgeId }) => {
+                vCorridorLaneMap.set(edgeId, { laneIndex, totalLanes: 0 });
+                laneIndex++;
+            });
+        });
+        corridor.colorGroups.forEach((edges) => {
+            edges.forEach(({ edgeId }) => {
+                const info = vCorridorLaneMap.get(edgeId);
+                if (info) info.totalLanes = laneIndex;
+            });
+        });
+    });
+
+    // 6d. LONG HORIZONTAL SPAN DETECTION (edges spanning >2 ranks)
+    const longSpanEdges = new Set();
+    g.edges().forEach(e => {
+        const sourceRank = nodeDepths.get(e.v) || 0;
+        const targetRank = nodeDepths.get(e.w) || 0;
+        if (targetRank - sourceRank > 2) {
+            longSpanEdges.add(e);
+        }
+    });
+
+    // 6e. SPECIAL CASE OFFSETS for known overlap areas
+    // Build edgeId -> {sourceName, targetName} map from graphData
+    const edgeNameMap = new Map();
+    graphData.edges.forEach((edge, i) => {
+        const sourceNode = graphData.nodes.find(n => n.id === edge.from);
+        const targetNode = graphData.nodes.find(n => n.id === edge.to);
+        if (sourceNode && targetNode) {
+            edgeNameMap.set(`e${i}`, {
+                source: sourceNode.label || sourceNode.itemName || '',
+                target: targetNode.label || targetNode.itemName || ''
+            });
+        }
+    });
+
+    // Specific offsets for known overlaps: edgeId -> {hOffset, vOffset}
+    const specialOffsets = new Map();
+    edgeNameMap.forEach((names, edgeId) => {
+        const { source, target } = names;
+        const s = source.toUpperCase();
+        const t = target.toUpperCase();
+        
+        // Case 1: OXIDATION PLANT -> ORE ENRICHMENT FACILITY (top-middle)
+        // Separate blue vs yellow-green lines with horizontal offset
+        if (s.includes('OXIDATION') && t.includes('ENRICHMENT')) {
+            specialOffsets.set(edgeId, { hOffset: 0, vOffset: 0 });
+        }
+        // Case 2: BOILER area -> ALLOYER (bottom-right)
+        if (s.includes('BOILER') && t.includes('ALLOYER')) {
+            specialOffsets.set(edgeId, { hOffset: 0, vOffset: 0 });
+        }
+        // Case 3: CHEMICAL REACTOR / ORE ENRICHMENT FACILITY area
+        // Separate green recycle line and bauxite-residue line
+        if ((s.includes('CHEMICAL') && t.includes('ENRICHMENT')) ||
+            (s.includes('ENRICHMENT') && t.includes('BAUXITE'))) {
+            specialOffsets.set(edgeId, { hOffset: 0, vOffset: 0 });
+        }
+        // Case 4: ALLOYER inputs - multiple lines converging (2 INGOT MOLDER + BOILER)
+        // Give each incoming line its own vertical entry point
+        if (t.includes('ALLOYER')) {
+            specialOffsets.set(edgeId, { hOffset: 0, vOffset: 0 });
+        }
+    });
+
+    // Assign per-color/line offsets within the special cases
+    const specialColorIndex = new Map(); // key -> color-specific index
+    edgeNameMap.forEach((names, edgeId) => {
+        if (specialOffsets.has(edgeId)) {
+            const edgeData = g.edge(edgeId)?.edge;
+            const colorKey = edgeData?.isRecycleEdge ? 'recycle' : 
+                           (edgeData?.isSharedEdge ? edgeData.sharedColor : '#e6d9b0');
+            const key = `${edgeId}-${colorKey}`;
+            const idx = specialColorIndex.get(key) || 0;
+            specialColorIndex.set(key, idx + 1);
+            const baseOffset = specialOffsets.get(edgeId) || { hOffset: 0, vOffset: 0 };
+            
+            // Case 3: CHEMICAL/ENRICHMENT/BAUXITE - alternate horizontal offsets
+            const s = names.source.toUpperCase();
+            const t = names.target.toUpperCase();
+            if ((s.includes('CHEMICAL') && t.includes('ENRICHMENT')) ||
+                (s.includes('ENRICHMENT') && t.includes('BAUXITE'))) {
+                const sign = idx % 2 === 0 ? 1 : -1;
+                baseOffset.hOffset = sign * 8;  // 8px horizontal separation
+                baseOffset.vOffset = sign * 4;  // 4px vertical
+            }
+            // Case 4: ALLOYER inputs - vertical separation for each incoming line
+            else if (t.includes('ALLOYER')) {
+                // Use line index (not color) for vertical spread
+                const lineIdx = specialColorIndex.get(key) - 1;
+                baseOffset.vOffset = (lineIdx - 1) * 10; // -10, 0, +10 for 3 lines
+                baseOffset.hOffset = 0;
+            }
+            // Original cases: OXIDATION->ENRICHMENT, BOILER->ALLOYER
+            else {
+                const sign = idx % 2 === 0 ? 1 : -1;
+                baseOffset.hOffset = sign * 10;
+                baseOffset.vOffset = sign * 6;
+            }
+            specialOffsets.set(edgeId, baseOffset);
+        }
+    });
+
+    // 7. BUILD BACK ARROW LANES (separate layer)
+    const recycledNodes = [];
+    const machineNodes = new Map();
+    g.nodes().forEach(nId => {
+        const gNode = g.node(nId);
+        const node = gNode.node;
+        if (node.kind === 'recycled' && node.refRecipeId) {
+            recycledNodes.push({ id: nId, node, gNode });
+        }
+        if (node.kind === 'machine' && node.recipeId) {
+            machineNodes.set(node.recipeId, { id: nId, node, gNode });
+        }
+    });
+
+    const backArrowLanes = new Map();
+    recycledNodes.forEach(({ id: fromId, node: fromNode }) => {
+        const targetMachine = machineNodes.get(fromNode.refRecipeId);
+        if (targetMachine) {
+            const key = fromNode.refRecipeId; // Group by source recipe
+            const idx = (backArrowLanes.get(key) || 0);
+            backArrowLanes.set(key, idx + 1);
+            // Store lane info on the recycled node for rendering
+            fromNode._backLane = { index: idx, total: 0 };
+        }
+    });
+    // Fix total counts
+    backArrowLanes.forEach((total, key) => {
+        recycledNodes.forEach(r => {
+            if (r.node.refRecipeId === key) r.node._backLane.total = total;
+        });
+    });
+
+    // 8. RENDER DEFS
     let defs = `
         <defs>
-            <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto-start-reverse">
+            <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
                 <path d="M0,0 L10,5 L0,10 Z" fill="#f0d58a"></path>
+            </marker>
+            <marker id="back-arrowhead" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+                <path d="M0,0 L10,5 L0,10 Z" fill="currentColor"></path>
             </marker>
         </defs>
     `;
 
-    // ---- EDGES ----
+    // 9. RENDER MAIN EDGES with distributed connection points
     let edgesHtml = '';
     g.edges().forEach(e => {
         const edgeData = g.edge(e).edge;
-        const points = g.edge(e).points;
+        const sourceNode = g.node(e.v);
+        const targetNode = g.node(e.w);
+        if (!sourceNode || !targetNode) return;
 
-        const path = points.map((p, i) =>
-            (i === 0 ? 'M' : 'L') + p.x.toFixed(1) + ',' + p.y.toFixed(1)
-        ).join(' ');
+        const connInfo = edgeConnMap.get(e);
+        const connIndex = connInfo?.connIndex || 0;
+        const totalConns = connInfo?.totalConns || 1;
+        
+        // Determine color: recycle edges use target's sharedColor (green for recycled nodes)
+        let color, width;
+        if (edgeData.isRecycleEdge) {
+            color = targetNode.sharedColor || 'var(--success)';
+            width = 2.5;
+        } else if (edgeData.isSharedEdge) {
+            color = edgeData.sharedColor;
+            width = 2.8;
+        } else {
+            color = '#e6d9b0';
+            width = 2;
+        }
 
-        const stroke = edgeData.isSharedEdge
-            ? edgeData.sharedColor
-            : '#e6d9b0';
-        const width = edgeData.isSharedEdge ? 2.8 : 2;
-        const dash = edgeData.isSharedEdge ? '' : '';
+        const path = generateEdgePath(sourceNode, targetNode, connIndex, totalConns, e, hCorridorLaneMap, vCorridorLaneMap, longSpanEdges, specialOffsets);
 
         const rateLabel = isAdvanced
             ? `${edgeData.rate.toFixed(2)}/s ${edgeData.itemName}`
             : edgeData.itemName;
 
-        const mid = points[Math.floor(points.length / 2)];
-
         edgesHtml += `
             <g class="dag-edge">
-                <path d="${path}" fill="none" stroke="${stroke}" stroke-width="${width}" marker-end="url(#arrowhead)" opacity="0.85"></path>
+                <path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" marker-end="url(#arrowhead)" opacity="0.9"></path>
                 <title>${svgEsc(rateLabel)}</title>
             </g>
         `;
     });
 
-    // ---- NODES ----
+    // 10. RENDER BACK ARROWS in dedicated top layer
+    let backArrowsHtml = '';
+    recycledNodes.forEach(({ id: fromId, node: fromNode, gNode: fromGNode }) => {
+        const targetMachine = machineNodes.get(fromNode.refRecipeId);
+        if (targetMachine && fromNode._backLane) {
+            const laneInfo = fromNode._backLane;
+            const toGNode = g.node(targetMachine.id);
+            if (!toGNode) return;
+
+            const fromX = fromGNode.x;
+            const fromY = fromGNode.y;
+            const fromW = fromGNode.width;
+            const fromH = fromGNode.height;
+            const toX = toGNode.x;
+            const toY = toGNode.y;
+            const toW = toGNode.width;
+            const toH = toGNode.height;
+
+            const laneOffset = (laneInfo.index - (laneInfo.total - 1) / 2) * 10;
+            const layerY = backArrowLayerY + laneOffset;
+            
+            const startX = fromX + fromW / 2;
+            const startY = fromY - fromH / 2 - 10;
+            const endX = toX - toW / 2;
+            const endY = toY - toH / 2 - 10;
+            const midX = (startX + endX) / 2;
+
+            const path = [
+                `M${startX.toFixed(1)},${startY.toFixed(1)}`,
+                `L${startX.toFixed(1)},${layerY.toFixed(1)}`,
+                `L${midX.toFixed(1)},${layerY.toFixed(1)}`,
+                `L${endX.toFixed(1)},${layerY.toFixed(1)}`,
+                `L${endX.toFixed(1)},${endY.toFixed(1)}`
+            ].join(' ');
+
+            const arrowColor = fromNode.sharedColor || 'var(--success)';
+            backArrowsHtml += `
+                <g class="dag-back-arrow-group" data-from="${fromId}" data-to="${targetMachine.id}" data-item="${svgEsc(fromNode.itemName)}">
+                    <path class="dag-back-arrow" d="${path}" stroke="${arrowColor}" marker-end="url(#back-arrowhead)"></path>
+                    <title>Back to ${svgEsc(fromNode.sourceMachine)} (produces ${svgEsc(fromNode.itemName)})</title>
+                </g>
+            `;
+        }
+    });
+
+    // 11. RENDER NODES
     let nodesHtml = '';
     g.nodes().forEach(nId => {
         const gNode = g.node(nId);
@@ -2200,13 +2787,14 @@ Inputs: ${svgEsc(inputStr)}</title>
             ${defs}
             <g id="dagViewport">
                 ${edgesHtml}
+                ${backArrowsHtml}
                 ${nodesHtml}
             </g>
         </svg>
     `;
 
     container.innerHTML = svg;
-    initDagPanZoom(container, totalW, totalH);
+    initDagPanZoom(container, totalW, totalH, graphData);
 }
 
 
@@ -2223,7 +2811,7 @@ Inputs: ${svgEsc(inputStr)}</title>
 // transform in a different coordinate system than the pointer
 // events, which is what made panning feel unreliable before.
 
-function initDagPanZoom(container, contentW, contentH) {
+function initDagPanZoom(container, contentW, contentH, graphData) {
     const svg = container.querySelector('#dagSvg');
     const viewport = container.querySelector('#dagViewport');
     if (!svg || !viewport) return;
@@ -2265,6 +2853,8 @@ function initDagPanZoom(container, contentW, contentH) {
     svg.addEventListener('pointerdown', e => {
         // Only left-click / primary touch starts a pan.
         if (e.button !== undefined && e.button !== 0) return;
+        // Don't start pan if clicking on a back arrow
+        if (e.target.closest('.dag-back-arrow-group')) return;
         isPanning = true;
         didDrag = false;
         startX = e.clientX;
@@ -2301,6 +2891,54 @@ function initDagPanZoom(container, contentW, contentH) {
     container._dagCleanup = () => window.removeEventListener('pointerup', endPan);
 
     svg.style.cursor = 'grab';
+
+    // Handle back arrow clicks
+    svg.querySelectorAll('.dag-back-arrow-group').forEach(group => {
+        group.style.cursor = 'pointer';
+        group.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const fromId = group.dataset.from;
+            const toId = group.dataset.to;
+            const itemName = group.dataset.item;
+
+            // Find the target machine node in graphData
+            const targetNode = graphData.nodes.find(n => n.id === toId);
+            if (targetNode) {
+                // Navigate to the target machine by centering it
+                const g = new dagre.graphlib.Graph({ multigraph: true });
+                g.setGraph({ rankdir: 'LR', nodesep: 26, ranksep: 70, marginx: 20, marginy: 20 });
+                // We need to recalculate layout or use cached positions
+                // For now, just highlight the target
+                const targetEl = svg.querySelector(`[data-node-id="${targetNode.id}"]`);
+                if (targetEl) {
+                    targetEl.style.transition = 'filter 0.3s';
+                    targetEl.style.filter = 'drop-shadow(0 0 8px var(--accent))';
+                    setTimeout(() => {
+                        targetEl.style.filter = '';
+                    }, 1500);
+                }
+            }
+
+            // Push to navigation history
+            pushNavigationState({
+                type: 'graphic',
+                fromId: fromId,
+                toId: toId,
+                itemName: itemName
+            });
+        });
+
+        // Hover effect
+        group.addEventListener('mouseenter', () => {
+            group.querySelector('.dag-back-arrow').style.opacity = '1';
+            group.querySelector('.dag-back-arrow').style.strokeWidth = '3.5';
+        });
+        group.addEventListener('mouseleave', () => {
+            group.querySelector('.dag-back-arrow').style.opacity = '0.85';
+            group.querySelector('.dag-back-arrow').style.strokeWidth = '2.5';
+        });
+    });
 
     svg.addEventListener('wheel', e => {
         e.preventDefault();
@@ -2514,6 +3152,65 @@ function saveData() {
         'factoryRecipes',
         JSON.stringify(recipes)
     );
+}
+
+function setupTextViewNavigation(container, data) {
+    // Handle clicks on recycled links (forward navigation)
+    container.querySelectorAll('.recycled-link').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const fromItem = link.dataset.fromItem;
+            const toRecipe = link.dataset.toRecipe;
+            const backAnchor = link.dataset.backAnchor;
+
+            // Push current scroll position to history
+            pushNavigationState({
+                type: 'text',
+                fromItem: fromItem,
+                toRecipe: toRecipe,
+                backAnchor: backAnchor,
+                scrollTop: container.scrollTop,
+                scrollLeft: container.scrollLeft
+            });
+
+            // Navigate to the target
+            const targetEl = document.getElementById(`node-recipe-${toRecipe}`);
+            if (targetEl) {
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                // Highlight the target briefly
+                targetEl.style.transition = 'background 0.3s';
+                targetEl.style.background = 'rgba(177, 111, 9, 0.2)';
+                setTimeout(() => {
+                    targetEl.style.background = '';
+                }, 1500);
+            }
+        });
+    });
+
+    // Handle clicks on back arrows (backward navigation)
+    container.querySelectorAll('.back-arrow').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const backTarget = btn.dataset.backTarget;
+            const fromRecipe = btn.dataset.fromRecipe;
+            const fromItem = btn.dataset.fromItem;
+
+            // Navigate back to the source item
+            const targetEl = document.getElementById(`node-item-${fromItem.replace(/[^a-zA-Z0-9]/g, '_')}`);
+            if (targetEl) {
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                targetEl.style.transition = 'background 0.3s';
+                targetEl.style.background = 'rgba(105, 129, 20, 0.2)';
+                setTimeout(() => {
+                    targetEl.style.background = '';
+                }, 1500);
+            }
+
+            // Pop from history
+            popNavigationState();
+        });
+    });
 }
 
 function findAllProducers(itemName) {

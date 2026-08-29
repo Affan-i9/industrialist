@@ -677,9 +677,112 @@ input:checked+.slider:before {
 
 
 /* =====================================================
+   BACK NAVIGATION ARROWS — for recycled elements
+   ===================================================== */
+
+.back-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    font-size: 12px;
+    font-weight: bold;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    opacity: 0.75;
+    transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+    vertical-align: middle;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.back-arrow:hover {
+    opacity: 1;
+    transform: scale(1.1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.back-arrow:active {
+    transform: scale(0.95);
+}
+
+.back-arrow:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Recycled link styling */
+.recycled-link {
+    position: relative;
+    text-decoration: none;
+    transition: color 0.2s, text-shadow 0.2s;
+}
+
+.recycled-link:hover {
+    text-shadow: 0 0 8px currentColor;
+}
+
+/* Back arrow path SVG for graphic view */
+.dag-back-arrow {
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.85;
+    transition: opacity 0.2s, stroke-width 0.2s;
+    pointer-events: stroke;
+}
+
+.dag-back-arrow:hover {
+    opacity: 1;
+    stroke-width: 3.5;
+}
+
+.dag-back-arrow-head {
+    fill: currentColor;
+    stroke: none;
+    pointer-events: none;
+}
+
+/* Navigation path highlight */
+.nav-highlight {
+    animation: navPulse 1.5s ease-out;
+}
+
+@keyframes navPulse {
+    0% { box-shadow: 0 0 0 0 rgba(177, 111, 9, 0.6); }
+    50% { box-shadow: 0 0 0 8px rgba(177, 111, 9, 0.2); }
+    100% { box-shadow: 0 0 0 0 rgba(177, 111, 9, 0); }
+}
+
+/* Responsive adjustments for back arrows */
+@media (max-width: 860px) {
+    .back-arrow {
+        min-width: 28px;
+        height: 28px;
+        font-size: 13px;
+        padding: 0 8px;
+    }
+}
+
+@media (max-width: 480px) {
+    .back-arrow {
+        min-width: 32px;
+        height: 32px;
+        font-size: 14px;
+        padding: 0 10px;
+    }
+}
+
+
+/* =====================================================
    RESPONSIVE — collapse sidebar to a top bar on narrow
    viewports so the tool stays usable on smaller screens
-===================================================== */
+   ===================================================== */
 
 @media (max-width: 860px) {
     :root {
